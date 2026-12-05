@@ -72,4 +72,43 @@ reg [7:0] reg_wdata;
 reg [2:0] reg_waddr;
 reg       reg_we;
 
+always @(posedge clk) begin
+  if (!rst_n) begin
+    state         <= `PROGRAM;
+    pc            <= 8'h00;
+    sp            <= 8'hFF;
+    write_pointer <= 7'd0;
+    byte_sel      <= 1'b0;
+    ir            <= 16'h0000;
+    flags         <= 4'h0;
+    gpio_out      <= 8'h00;
+    gpio_uio_out  <= 8'h00;
+    gpio_uio_oe   <= 8'h00;
+  end else begin
+    case (state)
+      `PROGRAM: begin
+        if (write_pointer == 7'd127)
+          ir <= {`OP_HALT, 12'h000};
+        else
+          ir <= {uio_in, ui_in};
+        byte_sel <= 1'b0;
+        state <= `PROGRAM_WRITE;
+      end
+      `PROGRAM_WRITE: begin
+        if (!byte_sel) begin
+          byte_sel <= 1'b1;
+        end else begin
+          byte_sel <= 1'b0;
+          write_pointer <= write_pointer + 7'd1;
+          if (ir[15:12] == `OP_HALT) begin
+            pc <= 8'h00;
+            state <= `FETCH_LO;
+          end else begin
+            state <= `PROGRAM;
+          end
+        end
+      end
+      `FETCH_LO: state <= `FETCH_HI;
+      `FETCH_HI: state <= `FETCH_LO;
+      
 endmodule
